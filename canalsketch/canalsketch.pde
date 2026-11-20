@@ -1,10 +1,15 @@
 PImage mapImage;
+Table samples;
 
 //drag and explore
 boolean dragging = false;
-float explorerX = 129;
-float explorerY = 403;
+float explorerX = 826;
+float explorerY = 355;
 int selectedLocation = -1;
+
+//test strip selection
+int firstStrip = 0;
+int selectedStrip = 0;
 
 //my canal coordinates. matching x and y coordinates
 float[] canalX = {
@@ -37,6 +42,13 @@ void setup() {
   smooth();
  
   mapImage = loadImage("mapimage.png");
+  
+  samples = loadTable("100 DATA PROJECT OBSERVATIONS.csv", "header");
+  if (samples != null) {
+    println("CSV rows loaded: " + samples.getRowCount());
+    printArray(samples.getColumnTitles());
+  }
+  
   textFont(createFont("Arial", 14));
   
   locationColours = new color[] {
@@ -45,6 +57,9 @@ void setup() {
     color(70,240,120),
     color(255,170,50)
   };
+  
+  //select bridge A when the sketch opens
+  checkLocation();
 }
 
 
@@ -61,8 +76,10 @@ void draw() {
   
   drawCanal();
   drawLocations();
+  drawExplorer(); //draws the white marker at explorerX, explorerY
   drawKey();
   drawTitle();
+  drawDataPanel();
   
   if (dragging ||
     dist(mouseX, mouseY, explorerX, explorerY) < 25) {
@@ -141,6 +158,20 @@ void drawLocations() {
   }
 }
 
+void drawExplorer() {
+  noStroke();
+  
+  //glow around the white marker
+  fill(180,230,255,25);
+  circle(explorerX,explorerY,44);
+  
+  fill(180,230,255,60);
+  circle(explorerX,explorerY,30);
+  
+  //white marker
+  fill(255);
+  circle(explorerX,explorerY,17);
+}
 
 
 //key
@@ -209,18 +240,243 @@ void drawTitle() {
   text("100 samples - 4 locations",35,78);
 }
 
-   
-void mousePressed() {
+void drawDataPanel() {
+  String heading = "Explore the canal";
+  String subtitle = "Drag the white marker to a coloured location";
+  color panelColour = color(120,170,200);
   
-  //keep printing mouse coordinates
-  println("X: " + mouseX + " Y: " + mouseY);
+  if (selectedLocation >= 0) {
+    heading = letters[selectedLocation] + " - " + names[selectedLocation];
+    subtitle = "Click a test strip to see the sample details";
+    panelColour = locationColours[selectedLocation];
+  }
   
-  //start dragging when the white marker is clicked
-  if (dist(mouseX,mouseY,explorerX,explorerY) < 25) {
-    dragging = true;
+  //taller panel to make space for the strips and sample notes
+  fill(10,30,40,248);
+  stroke(panelColour,190);
+  strokeWeight(1.5);
+  rect(30,445,1040,220,18);
+  
+  //heading panel
+  fill(255);
+  textSize(20);
+  textAlign(LEFT,BASELINE);
+  text(heading,50,478);
+  
+ 
+  //subtitle panel
+  fill(panelColour);
+  textSize(13);
+  text(subtitle,50,501);
+  
+  if (samples == null) {
+    text("CSV could not be loaded", 50,550);
+  } else if (samples.getColumnCount() < 6) {
+    text("Check that your CSV has columns A too F", 50,550);
+  } else if (selectedLocation >=0) {
+    IntList sampleRows = getLocationRows();
+    
+    if (sampleRows.size() == 0) {
+      text("No samples found for this location", 50, 550);
+    } else {
+      drawTestStrips(sampleRows, panelColour);
+      drawSampleDetails(samples.getRow(sampleRows.get(selectedStrip)), panelColour);
+    }
   }
 }
 
+//find the CSV rows fro the selected location
+IntList getLocationRows() {
+  IntList sampleRows = new IntList();
+  String location = letters[selectedLocation];
+  
+  for (int i = 0; i < samples.getRowCount(); i++) {
+    String sampleLocation = samples.getString(i,1); //column B
+    
+    if (sampleLocation != null && sampleLocation.trim().equalsIgnoreCase(location)) {
+      sampleRows.append(i);
+    }
+  }
+  
+  return sampleRows;
+}
+
+void drawTestStrips(IntList sampleRows, color panelColour) {
+  int stripCount = min(25, sampleRows.size());
+  
+  for (int i = 0; i < stripCount; i++) {
+    //each strip starts 30 pixels after the prev one
+    int x = 50 + i * 30;
+    
+    //outline the selected strip
+    if(i == selectedStrip) {
+      noFill();
+      stroke(panelColour);
+      strokeWeight(2);
+      rect(x,518,26,100,6);
+    }
+    
+    //strip body and decorative pads
+    noStroke();
+    fill(247,239,219);
+    rect(x + 5,526,16,65,3);
+    
+    //dark green 1
+    fill(35,80.42);
+    rect(x + 8, 532, 10, 9, 2);
+    
+    //dark green 2
+    fill(42, 116, 62);
+    rect( x + 8, 544, 10, 9, 2);
+    
+    //light  green 1
+    fill(128,195,87);
+    rect(x + 8, 556, 10, 9, 2);
+    
+    //light green 2
+    fill(159, 226, 158);
+    rect(x + 8, 568, 10, 9, 2);
+    
+
+    //sample number from column A
+    fill(255);
+    textSize(10);
+    textAlign(CENTER,CENTER);
+    text(samples.getString(sampleRows.get(i),0), x+13, 605);
+  }
+  
+  fill(190,210,225);
+  textSize(12);
+  textAlign(LEFT,BASELINE);
+  text(sampleRows.size() + " / 25 samples recorded", 50, 648);
+}
+
+
+
+void drawSampleDetails(TableRow sample, color panelColour) {
+  String sampleNumber = sample.getString(0); //A
+  String date = sample.getString(2); //C
+  String ph = sample.getString(3); //D
+  String weather = sample.getString(4); //E
+  String time = sample.getString(5); //F
+  
+  fill(14,42,54);
+  stroke(100,135,155,110);
+  strokeWeight(1);
+  rect(830,487,210,135,10);
+  
+  textAlign(LEFT,BASELINE);
+  fill(255);
+  textSize(12);
+  text("Sample " + sampleNumber, 843,506);
+  
+  fill(panelColour);
+  textSize(25);
+  text("pH " + ph, 843, 535);
+  
+  fill(220,232,238);
+  textSize(12);
+  text(date,843,555);
+  text(time + " | " + weather, 843, 572);
+  
+  //notes from column G, when available
+  if (sample.getColumnCount() > 6) {
+    String notes = sample.getString(6);
+    
+    if (notes != null && !notes.trim().isEmpty()) {
+      textAlign(LEFT, TOP);
+      textSize(11);
+      text(notes, 843, 581,184,34);
+    }
+  }
+}
+
+  
+//check whether the explorer is near a location
+void checkLocation() {
+  int previousLocation = selectedLocation;
+  selectedLocation = -1;
+  float nearestDistance = 35;
+  
+  for(int i = 0; i < locationPositions.length; i++) {
+    int position = locationPositions[i];
+    float distance = dist(explorerX, explorerY, canalX[position], canalY[position]);
+    
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      selectedLocation = i;
+    }
+  }
+  
+  //start at the first strip when the location changes
+  if (selectedLocation != previousLocation) {
+    firstStrip = 0;
+    selectedStrip = 0;
+  }
+}
+
+
+void mousePressed() {
+  if (samples != null && samples.getColumnCount() >= 6 && selectedLocation >=0) {
+    IntList sampleRows = getLocationRows();
+    int lastStrip = min(25, sampleRows.size());
+   
+   //check whether a strip was clicked
+   for (int i = firstStrip; i < lastStrip; i++) {
+     int x = 50 + i * 30;
+     
+     if (mouseX >= x && mouseX <= x + 26 && mouseY >= 519 && mouseY <= 619) {
+       selectedStrip = i;
+       return;
+     }
+   } 
+  
+  //start dragging when the white marker is clicked
+  if (dist(mouseX, mouseY, explorerX, explorerY) < 25) {
+    dragging = true;
+  }
+  }
+}
+
+  
+  
+void mouseDragged() {
+  if (dragging) {
+    float nearestDistance = 10000;
+    
+    //checks every canal segment
+    for(int i = 0; i < canalX.length - 1; i ++) {
+      //checks position along each segment
+      for(int step = 0; step <= 100; step++) {
+        float amount = step/100.0;
+        
+        //calculates each position
+        float x = canalX[i] + (canalX[i+1]-canalX[i])*amount;
+        float y = canalY[i] + (canalY[i+1]-canalY[i])*amount;
+        
+        float distance = dist(mouseX,mouseY,x,y);
+        
+        //dist() measures distance between mouse and canal position being checked
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          explorerX = x;
+          explorerY = y;
+        }
+      }
+    }
+    
+    //update the panel after finding the marker's new position
+    checkLocation();
+  }
+}
+
+//when mouse released, white dot stops moving
+void mouseReleased() {
+  dragging = false;
+}
+
+
+        
 
 
     
