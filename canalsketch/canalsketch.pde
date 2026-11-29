@@ -1,6 +1,9 @@
 PImage mapImage;
 Table samples;
 
+//stores all the water sample objects
+ArrayList<WaterSample> waterSamples = new ArrayList<WaterSample>();
+
 //drag and explore
 boolean dragging = false;
 float explorerX = 826;
@@ -8,7 +11,6 @@ float explorerY = 355;
 int selectedLocation = -1;
 
 //test strip selection
-int firstStrip = 0;
 int selectedStrip = 0;
 
 //my canal coordinates. matching x and y coordinates
@@ -44,10 +46,6 @@ void setup() {
   mapImage = loadImage("mapimage.png");
   
   samples = loadTable("100 DATA PROJECT OBSERVATIONS.csv", "header");
-  if (samples != null) {
-    println("CSV rows loaded: " + samples.getRowCount());
-    printArray(samples.getColumnTitles());
-  }
   
   textFont(createFont("Arial", 14));
   
@@ -58,10 +56,46 @@ void setup() {
     color(255,170,50)
   };
   
+  //create on WaterSample object for each CSV row
+  if  (samples != null && samples.getColumnCount() >= 6) {
+    
+    println("CSV rows loaded: " + samples.getRowCount());
+    printArray(samples.getColumnTitles());
+    
+    for (int i = 0; i < samples.getRowCount(); i++) {
+      TableRow row = samples.getRow(i);
+      String notes = "";
+      if (samples.getColumnCount() > 6) {
+        notes = row.getString(6);
+      }
+      
+      WaterSample sample = new WaterSample(
+      row.getString(0),
+      row.getString(1),
+      row.getString(2),
+      row.getString(3),
+      row.getString(4),
+      row.getString(5),
+      notes
+    );
+    waterSamples.add(sample);
+    }
+    
+    println("WaterSample objects created: " + waterSamples.size());
+    
+    //check how many samples each location has
+    for (int i = 0; i < letters.length; i++) {
+      println(letters[i] + ": " + getLocationSamples(letters[i]).size() + " samples");
+    }
+  } else {
+    println("CSV missing or missing required columns A to F");
+  }
+  
+     
+      
   //select bridge A when the sketch opens
   checkLocation();
 }
-
 
 
 void draw() {
@@ -73,8 +107,9 @@ void draw() {
   }
   
   
-  
+
   drawCanal();
+  drawWaterFlow(); // NEW: animated water movement
   drawLocations();
   drawExplorer(); //draws the white marker at explorerX, explorerY
   drawKey();
@@ -123,7 +158,7 @@ void drawCanal() {
 }
 
 void drawLocations() {
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < locationPositions.length; i++) {
     int position = locationPositions[i];
     
     float x = canalX[position];
@@ -157,6 +192,65 @@ void drawLocations() {
     text(letters[i], x,y+32);
   }
 }
+
+//New: animated water flow
+void drawWaterFlow() {
+  
+  //calculate the total length of the canal
+  float totalLength = 0;
+  
+  for (int i = 0; i < canalX.length - 1; i++) {
+    totalLength += dist( canalX[i], canalY[i], canalX[i+1], canalY[i+1]);
+  }
+  
+  //create 3 moving blue highlights
+  for (int flow = 0; flow < 30; flow++) {
+    
+    int group = flow/3;
+    int position = flow % 3;
+    
+    float spacing = group * (totalLength / 10.0) + position * 24;
+    float progress = (frameCount * 2.2 + spacing) % totalLength;
+    
+    float travelled = 0;
+ 
+    //follow each segment of the canal
+    for (int i = 0; i < canalX.length - 1; i++) {
+      
+      float segmentLength = dist(canalX[i], canalY[i], canalX[i+1], canalY[i+1]);
+      
+      if (progress <= travelled + segmentLength) {
+        
+        float amount = (progress - travelled) / segmentLength;
+        
+        //find the highlight's position
+        float x = canalX[i] + (canalX[i+1] - canalX[i]) * amount;
+        float y = canalY[i] + (canalY[i+1] - canalY[i]) * amount;
+        
+        //direction of canal segment
+        float directionX = (canalX[i+1] - canalX[i]) / segmentLength;
+        float directionY = (canalY[i+1] - canalY[i]) / segmentLength;
+        
+        //draw a thicker glowing blue line
+        stroke(255,255,255,255);
+        strokeWeight(4);
+        strokeCap(ROUND);
+        
+        line(
+        x - directionX * 9,
+        y - directionY * 9,
+        x + directionX * 9,
+        y + directionY * 9);
+        
+        break;
+      }
+      
+      travelled += segmentLength;
+    }
+  }
+}
+
+  
 
 void drawExplorer() {
   noStroke();
@@ -271,135 +365,81 @@ void drawDataPanel() {
   
   if (samples == null) {
     text("CSV could not be loaded", 50,550);
+    
   } else if (samples.getColumnCount() < 6) {
     text("Check that your CSV has columns A too F", 50,550);
+    
   } else if (selectedLocation >=0) {
-    IntList sampleRows = getLocationRows();
     
-    if (sampleRows.size() == 0) {
-      text("No samples found for this location", 50, 550);
+    //get the WaterSample objects for this location
+    ArrayList<WaterSample> locationSamples = getLocationSamples(letters[selectedLocation]);
+    
+    if (locationSamples.size() == 0) {
+      text("No samples found for this location", 50,550);
+      
     } else {
-      drawTestStrips(sampleRows, panelColour);
-      drawSampleDetails(samples.getRow(sampleRows.get(selectedStrip)), panelColour);
+      drawTestStrips(locationSamples,panelColour);
+      
+      //selected object displays its own sample details
+      int safeIndex = constrain(
+      selectedStrip,
+      0,
+      min(25,locationSamples.size()) - 1);
+      
+      WaterSample selectedSample = locationSamples.get(safeIndex);
+      selectedSample.displayDetails(panelColour);
     }
   }
 }
 
-//find the CSV rows fro the selected location
-IntList getLocationRows() {
-  IntList sampleRows = new IntList();
-  String location = letters[selectedLocation];
+//find WaterSample objects belonging to a location
+ArrayList<WaterSample> getLocationSamples(String letter) {
   
-  for (int i = 0; i < samples.getRowCount(); i++) {
-    String sampleLocation = samples.getString(i,1); //column B
+  ArrayList<WaterSample> result = new ArrayList<WaterSample>();
+  
+  for (WaterSample sample : waterSamples) {
     
-    if (sampleLocation != null && sampleLocation.trim().equalsIgnoreCase(location)) {
-      sampleRows.append(i);
+    if (sample.location != null && sample.location.trim().equalsIgnoreCase(letter)) {
+      result.add(sample);
     }
   }
-  
-  return sampleRows;
+  return result;
 }
 
-void drawTestStrips(IntList sampleRows, color panelColour) {
-  int stripCount = min(25, sampleRows.size());
+    
+
+void drawTestStrips(ArrayList<WaterSample> locationSamples, color panelColour) {
   
+  int stripCount = min(25, locationSamples.size());
   for (int i = 0; i < stripCount; i++) {
-    //each strip starts 30 pixels after the prev one
-    int x = 50 + i * 30;
+    int x = 50 +i * 30;
     
-    //outline the selected strip
-    if(i == selectedStrip) {
-      noFill();
-      stroke(panelColour);
-      strokeWeight(2);
-      rect(x,518,26,100,6);
-    }
+    //each object draws its own test strip
+    WaterSample sample = locationSamples.get(i);
     
-    //strip body and decorative pads
-    noStroke();
-    fill(247,239,219);
-    rect(x + 5,526,16,65,3);
-    
-    //dark green 1
-    fill(35,80.42);
-    rect(x + 8, 532, 10, 9, 2);
-    
-    //dark green 2
-    fill(42, 116, 62);
-    rect( x + 8, 544, 10, 9, 2);
-    
-    //light  green 1
-    fill(128,195,87);
-    rect(x + 8, 556, 10, 9, 2);
-    
-    //light green 2
-    fill(159, 226, 158);
-    rect(x + 8, 568, 10, 9, 2);
-    
-
-    //sample number from column A
-    fill(255);
-    textSize(10);
-    textAlign(CENTER,CENTER);
-    text(samples.getString(sampleRows.get(i),0), x+13, 605);
-  }
+    sample.displayStrip(x, i == selectedStrip, panelColour);
+  } 
   
   fill(190,210,225);
   textSize(12);
   textAlign(LEFT,BASELINE);
-  text(sampleRows.size() + " / 25 samples recorded", 50, 648);
+  
+  text(locationSamples.size() + " / 25 samples recorded", 50, 648);
 }
 
-
-
-void drawSampleDetails(TableRow sample, color panelColour) {
-  String sampleNumber = sample.getString(0); //A
-  String date = sample.getString(2); //C
-  String ph = sample.getString(3); //D
-  String weather = sample.getString(4); //E
-  String time = sample.getString(5); //F
   
-  fill(14,42,54);
-  stroke(100,135,155,110);
-  strokeWeight(1);
-  rect(830,487,210,135,10);
-  
-  textAlign(LEFT,BASELINE);
-  fill(255);
-  textSize(12);
-  text("Sample " + sampleNumber, 843,506);
-  
-  fill(panelColour);
-  textSize(25);
-  text("pH " + ph, 843, 535);
-  
-  fill(220,232,238);
-  textSize(12);
-  text(date,843,555);
-  text(time + " | " + weather, 843, 572);
-  
-  //notes from column G, when available
-  if (sample.getColumnCount() > 6) {
-    String notes = sample.getString(6);
-    
-    if (notes != null && !notes.trim().isEmpty()) {
-      textAlign(LEFT, TOP);
-      textSize(11);
-      text(notes, 843, 581,184,34);
-    }
-  }
-}
-
   
 //check whether the explorer is near a location
 void checkLocation() {
   int previousLocation = selectedLocation;
+  
   selectedLocation = -1;
   float nearestDistance = 35;
   
   for(int i = 0; i < locationPositions.length; i++) {
+    
     int position = locationPositions[i];
+    
     float distance = dist(explorerX, explorerY, canalX[position], canalY[position]);
     
     if (distance < nearestDistance) {
@@ -410,32 +450,36 @@ void checkLocation() {
   
   //start at the first strip when the location changes
   if (selectedLocation != previousLocation) {
-    firstStrip = 0;
     selectedStrip = 0;
   }
 }
 
 
+//mouse interaction
 void mousePressed() {
-  if (samples != null && samples.getColumnCount() >= 6 && selectedLocation >=0) {
-    IntList sampleRows = getLocationRows();
-    int lastStrip = min(25, sampleRows.size());
+  
+  //marker can be dragged even between locations
+  if (dist(mouseX,mouseY,explorerX,explorerY) < 25) {
+    dragging = true;
+    return;
+  }
    
    //check whether a strip was clicked
-   for (int i = firstStrip; i < lastStrip; i++) {
-     int x = 50 + i * 30;
+   if (samples != null && samples.getColumnCount() >= 6 && selectedLocation >= 0) {
      
-     if (mouseX >= x && mouseX <= x + 26 && mouseY >= 519 && mouseY <= 619) {
+     ArrayList<WaterSample> locationSamples = getLocationSamples(letters[selectedLocation]);
+     
+     int stripCount = min(25,locationSamples.size());
+     
+     for(int i = 0; i < stripCount; i++) {
+       int x = 50 + i * 30;
+       
+       if (mouseX >= x && mouseX <= x + 26 && mouseY >= 519 && mouseY <= 619) {
        selectedStrip = i;
        return;
      }
    } 
-  
-  //start dragging when the white marker is clicked
-  if (dist(mouseX, mouseY, explorerX, explorerY) < 25) {
-    dragging = true;
-  }
-  }
+   }
 }
 
   
@@ -446,8 +490,10 @@ void mouseDragged() {
     
     //checks every canal segment
     for(int i = 0; i < canalX.length - 1; i ++) {
+      
       //checks position along each segment
       for(int step = 0; step <= 100; step++) {
+        
         float amount = step/100.0;
         
         //calculates each position
@@ -473,6 +519,103 @@ void mouseDragged() {
 //when mouse released, white dot stops moving
 void mouseReleased() {
   dragging = false;
+}
+
+
+//my own class - one object per water sample
+class WaterSample {
+  
+  //attributes of each water sample
+  String number;
+  String location;
+  String date;
+  String ph;
+  String weather;
+  String time;
+  String notes;
+  
+  //constructor
+  WaterSample(String number, String location, String date, String ph, String weather, String time, String notes) {
+    
+    this.number = number;
+    this.location = location;
+    this.date = date;
+    this.ph = ph;
+    this.weather = weather;
+    this.time = time;
+    this.notes = notes;
+  }
+  
+  //each object draws its own test strip
+  void displayStrip (int x, boolean isSelected, color panelColour) {
+    
+    //highlight selected strip
+    if (isSelected) {
+      noFill();
+      stroke(panelColour);
+      strokeWeight(2);
+      rect(x,518,26,100,6);
+    }
+    
+    //strip body
+    noStroke();
+    fill(247,239,219);
+    rect(x+5,526,16,65,3);
+    
+    //green indicator pads
+    fill(35,80,42);
+    rect(x+8,532,10,9,2);
+    
+    fill(42,116,62);
+    rect(x+8,544,10,9,2);
+    
+    fill(128,195,87);
+    rect(x+8,556,10,9,2);
+    
+    fill(159,226,158);
+    rect(x+8,568,10,9,2);
+    
+    //sample number
+    fill(255);
+    textSize(10);
+    textAlign(CENTER,CENTER);
+    text(number,x+13,605);
+  }
+  
+  //each object displays it own sample information
+  void displayDetails(color panelColour) {
+    
+    fill(12,42,54);
+    stroke(100,135,155,110);
+    strokeWeight(1);
+    rect(830,487,210,135,10);
+    
+    textAlign(LEFT,BASELINE);
+    fill(255);
+    textSize(12);
+    text("Sample " + number,843,506);
+    
+    //pH value
+    fill(panelColour);
+    textSize(25);
+    text("pH " + ph,843,535);
+    
+    //date
+    fill(220,232,238);
+    textSize(12);
+    text(date,843,555);
+    
+    //time and weather
+    text(time + " | " + weather, 843,572);
+    
+    //additional observation notes
+    if(notes != null && !notes.trim().isEmpty()) {
+      
+      textAlign(LEFT,TOP);
+      textSize(11);
+      text(notes,843,581,184,34);
+    }
+  }
 }
 
 
