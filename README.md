@@ -32,8 +32,8 @@ The collected data will be recorded in a dataset, analysed using Microsoft Excel
    - used to organise, process and analyse the 100 observations
    - mean pH for each location = sum of pH readings at a location % 25.
      This will produce 4 mean pH values, one for each location
-   - I will create 2 graphs in Excel: bar chart, scatter graph of each location
-   - the graphs will help me to explore and compare the mean pH between the locations
+   - I will create a graph in Excel: bar chart of locations and their mean pH
+   - the graph will help me to explore and compare the mean pH between the locations
   
 6) data visualisation on Processing (planning)
    The sketch will include:
