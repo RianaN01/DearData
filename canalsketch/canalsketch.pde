@@ -1,10 +1,11 @@
+//store the map and CSV data 
 PImage mapImage;
 Table samples;
 
 //stores all the water sample objects
 ArrayList<WaterSample> waterSamples = new ArrayList<WaterSample>();
 
-//drag and explore
+//track the explorer position and current user selection
 boolean dragging = false;
 float explorerX = 826;
 float explorerY = 355;
@@ -13,7 +14,7 @@ int selectedLocation = -1;
 //test strip selection
 int selectedStrip = 0;
 
-//my canal coordinates. matching x and y coordinates
+//my canal coordinates. matching x and y coordinates which define the canal path
 float[] canalX = {
   129,191,242,304,353,413,
   494,613,711,759,792,826
@@ -39,6 +40,7 @@ String[] names = {
 
 color[] locationColours;
 
+//initialise the sketch and load external resources
 void setup() {
   size(1100,700);
   smooth();
@@ -56,7 +58,7 @@ void setup() {
     color(255,170,50)
   };
   
-  //create on WaterSample object for each CSV row
+  //create on WaterSample object for each CSV row and checks there's at least 6 columns
   if  (samples != null && samples.getColumnCount() >= 6) {
     
     println("CSV rows loaded: " + samples.getRowCount());
@@ -97,7 +99,7 @@ void setup() {
   checkLocation();
 }
 
-
+//redraw the map and interactive interface each frame
 void draw() {
   background(20,30,40);
   
@@ -107,7 +109,7 @@ void draw() {
   }
   
   
-
+  //custom method calls
   drawCanal();
   drawWaterFlow(); // NEW: animated water movement
   drawLocations();
@@ -116,6 +118,7 @@ void draw() {
   drawTitle();
   drawDataPanel();
   
+  //show a cursor when the exploer can be dragged
   if (dragging ||
     dist(mouseX, mouseY, explorerX, explorerY) < 25) {
     cursor(HAND);
@@ -125,7 +128,7 @@ void draw() {
 }
 
   
-//draw one layer of the canal
+//draw a reusable canal layer with the given thickness and colour
 void canalLayer(float thickness, color shade) {
   noFill();
   stroke(shade);
@@ -142,7 +145,7 @@ void canalLayer(float thickness, color shade) {
   endShape();
 }
 
-
+//layer transparent and solid strokes to create a glow effect
 void drawCanal() {
   //wide transparent layers to create glow effect
   canalLayer(68, color(0,120,255,10));
@@ -157,6 +160,7 @@ void drawCanal() {
   canalLayer(2, color(135,235,255,200));
 }
 
+//draw colour-coded sampling locations
 void drawLocations() {
   for (int i = 0; i < locationPositions.length; i++) {
     int position = locationPositions[i];
@@ -193,7 +197,7 @@ void drawLocations() {
   }
 }
 
-//New: animated water flow
+//New: animated water flow along the canal path
 void drawWaterFlow() {
   
   //calculate the total length of the canal
@@ -203,13 +207,14 @@ void drawWaterFlow() {
     totalLength += dist( canalX[i], canalY[i], canalX[i+1], canalY[i+1]);
   }
   
-  //create 3 moving blue highlights
+  //create 30 moving blue highlights in 10 groups of 3
   for (int flow = 0; flow < 30; flow++) {
     
     int group = flow/3;
     int position = flow % 3;
     
     float spacing = group * (totalLength / 10.0) + position * 24;
+    //loop the animation back to the start of the canal
     float progress = (frameCount * 2.2 + spacing) % totalLength;
     
     float travelled = 0;
@@ -219,6 +224,7 @@ void drawWaterFlow() {
       
       float segmentLength = dist(canalX[i], canalY[i], canalX[i+1], canalY[i+1]);
       
+      //find the segment containing the current highlight
       if (progress <= travelled + segmentLength) {
         
         float amount = (progress - travelled) / segmentLength;
@@ -227,7 +233,7 @@ void drawWaterFlow() {
         float x = canalX[i] + (canalX[i+1] - canalX[i]) * amount;
         float y = canalY[i] + (canalY[i+1] - canalY[i]) * amount;
         
-        //direction of canal segment
+        //calculate the segment direction to align the highlight
         float directionX = (canalX[i+1] - canalX[i]) / segmentLength;
         float directionY = (canalY[i+1] - canalY[i]) / segmentLength;
         
@@ -251,7 +257,7 @@ void drawWaterFlow() {
 }
 
   
-
+//draw the glowing white explorer marker
 void drawExplorer() {
   noStroke();
   
@@ -268,7 +274,7 @@ void drawExplorer() {
 }
 
 
-//key
+//colour-coded location key
 void drawKey() {
   //rounded key box on top right
   noStroke();
@@ -314,7 +320,7 @@ void drawKey() {
   text("Bridge",905,273);
 }
 
-
+//display the project title and dataset summary
 void drawTitle() {
   
   //rounded title box
@@ -334,6 +340,7 @@ void drawTitle() {
   text("100 samples - 4 locations",35,78);
 }
 
+//update the data panel based on the selected location
 void drawDataPanel() {
   String heading = "Explore the canal";
   String subtitle = "Drag the white marker to a coloured location";
@@ -363,6 +370,7 @@ void drawDataPanel() {
   textSize(13);
   text(subtitle,50,501);
   
+  //handle missing or incompete CSV data
   if (samples == null) {
     text("CSV could not be loaded", 50,550);
     
@@ -392,7 +400,7 @@ void drawDataPanel() {
   }
 }
 
-//find WaterSample objects belonging to a location
+//return WaterSample matching the requested location
 ArrayList<WaterSample> getLocationSamples(String letter) {
   
   ArrayList<WaterSample> result = new ArrayList<WaterSample>();
@@ -407,7 +415,7 @@ ArrayList<WaterSample> getLocationSamples(String letter) {
 }
 
     
-
+//display up to 25 test strips for the selected location
 void drawTestStrips(ArrayList<WaterSample> locationSamples, color panelColour) {
   
   int stripCount = min(25, locationSamples.size());
@@ -429,7 +437,7 @@ void drawTestStrips(ArrayList<WaterSample> locationSamples, color panelColour) {
 
   
   
-//check whether the explorer is near a location
+//find the nearest sampling location within 35 pixels
 void checkLocation() {
   int previousLocation = selectedLocation;
   
@@ -448,14 +456,14 @@ void checkLocation() {
     }
   }
   
-  //start at the first strip when the location changes
+  //reset the strip selection when the location changes
   if (selectedLocation != previousLocation) {
     selectedStrip = 0;
   }
 }
 
 
-//mouse interaction
+//handle mouse interactions
 void mousePressed() {
   
   //marker can be dragged even between locations
@@ -483,7 +491,7 @@ void mousePressed() {
 }
 
   
-  
+//keep the explorer on the canal while dragging 
 void mouseDragged() {
   if (dragging) {
     float nearestDistance = 10000;
@@ -491,7 +499,7 @@ void mouseDragged() {
     //checks every canal segment
     for(int i = 0; i < canalX.length - 1; i ++) {
       
-      //checks position along each segment
+      //checks 101 positions along each canal segment
       for(int step = 0; step <= 100; step++) {
         
         float amount = step/100.0;
@@ -503,6 +511,7 @@ void mouseDragged() {
         float distance = dist(mouseX,mouseY,x,y);
         
         //dist() measures distance between mouse and canal position being checked
+        //update the nearest position
         if (distance < nearestDistance) {
           nearestDistance = distance;
           explorerX = x;
@@ -522,7 +531,7 @@ void mouseReleased() {
 }
 
 
-//my own class - one object per water sample
+//my own class - represents one object per water sample
 class WaterSample {
   
   //attributes of each water sample
@@ -534,7 +543,7 @@ class WaterSample {
   String time;
   String notes;
   
-  //constructor
+  //constructor. initialise sample attributes using CSV data
   WaterSample(String number, String location, String date, String ph, String weather, String time, String notes) {
     
     this.number = number;
@@ -546,7 +555,7 @@ class WaterSample {
     this.notes = notes;
   }
   
-  //each object draws its own test strip
+  //draw the sample strip and highlight it when selected
   void displayStrip (int x, boolean isSelected, color panelColour) {
     
     //highlight selected strip
@@ -582,7 +591,7 @@ class WaterSample {
     text(number,x+13,605);
   }
   
-  //each object displays it own sample information
+  //display the selected sample measurement and observations
   void displayDetails(color panelColour) {
     
     fill(12,42,54);
@@ -608,7 +617,7 @@ class WaterSample {
     //time and weather
     text(time + " | " + weather, 843,572);
     
-    //additional observation notes
+    //additional observation notes. display notes when they contain text
     if(notes != null && !notes.trim().isEmpty()) {
       
       textAlign(LEFT,TOP);
